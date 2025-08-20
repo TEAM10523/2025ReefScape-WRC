@@ -1,10 +1,12 @@
 package frc.robot.subsystems.SuperStructure.elevator;
 
+import frc.lib.structure.motors.MotorConfig;
+
 public class ElevatorConstants {
   public static final int elevatorId = 13;
 
   public static final double sprocketRadius = 0.0222377;
-  public static final double elevatorGearRatio = 9 / 2; // TODO
+  public static final double elevatorGearRatio = 9. / 2.; // TODO
 
   public static final double kp = 200;
   public static final double Ki = 0.0;
@@ -13,7 +15,7 @@ public class ElevatorConstants {
   public static final double Ks = 15;
   public static final double Kv = 0;
   public static final double Ka = 0.;
-  public static final double Kf = 95;
+  public static final double Kf = 0;
   public static final double acceleration = 12;
   public static final double velocity = 7;
 
@@ -35,4 +37,17 @@ public class ElevatorConstants {
   public static final ElevatorConfig _elevatorConfig =
       new ElevatorConfig(3, elevatorMaximumPositin, sprocketRadius);
   // TODO
+  public static MotorConfig getElevatorMotorConfig() {
+    MotorConfig elevatorConfig = new MotorConfig("Elevator", elevatorId, "rio");
+    elevatorConfig.kP = kp;
+    elevatorConfig.kI = Ki;
+    elevatorConfig.kD = Kd;
+    elevatorConfig.kG = Kg;
+    elevatorConfig.kS = Ks;
+    elevatorConfig.kV = Kv;
+    elevatorConfig.kA = Ka;
+    elevatorConfig.kT = Kf;
+    elevatorConfig.gearRatio = elevatorGearRatio;
+    return elevatorConfig;
+  }
 }

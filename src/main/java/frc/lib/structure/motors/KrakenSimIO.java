@@ -113,7 +113,10 @@ public class KrakenSimIO implements MotorIO {
     // In FOC, we directly control the torque current (q-axis current)
 
     // Apply current limits
-    double maxCurrent = Math.min(config.supplyCurrentLimit, config.statorCurrentLimit);
+    double maxCurrent =
+        Math.min(
+            config.supplyCurrentLimitEnabled ? config.supplyCurrentLimit : 200,
+            config.statorCurrentLimitEnabled ? config.statorCurrentLimit : 200);
     current = MathUtil.clamp(desiredCurrent, -maxCurrent, maxCurrent);
 
     // Calculate torque from current (FOC: τ = Kt * Iq)
@@ -124,7 +127,7 @@ public class KrakenSimIO implements MotorIO {
 
     // Calculate load inertia (including motor rotor inertia)
     double motorInertia = 0.001; // kg⋅m² (typical for Kraken)
-    double loadInertia = 0.1; // kg⋅m²
+    double loadInertia = 10; // kg⋅m²
     double totalInertia = motorInertia + loadInertia;
 
     // Calculate acceleration from torque

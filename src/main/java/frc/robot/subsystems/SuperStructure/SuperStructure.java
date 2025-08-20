@@ -7,7 +7,12 @@ import frc.lib.structure.mechanisms.RotatingMechanism;
 import frc.lib.structure.mechanisms.SetPoint;
 import frc.lib.structure.mechanisms.SetpointGroup;
 import frc.lib.structure.mechanisms.SetpointGroupGenerator;
+import frc.lib.structure.motors.KrakenIO;
+import frc.lib.structure.motors.KrakenSimIO;
+import frc.lib.structure.motors.MotorIO;
 import frc.lib.structure.physics.physicalProperties;
+import frc.robot.Constants;
+import frc.robot.Constants.Mode;
 import frc.robot.Constants.SuperStructureConstants;
 import frc.robot.subsystems.SuperStructure.arm.Arm;
 import frc.robot.subsystems.SuperStructure.arm.ArmConstants;
@@ -36,6 +41,9 @@ public class SuperStructure extends SubsystemBase {
   private SetpointGroup currentTrajectory;
   private double trajectoryStartTime;
   private boolean isFollowingTrajectory = false;
+  private MotorIO ArmIO;
+  private MotorIO ElevatorIO;
+
   // load trajectories
   Trajectory2d Rest2Gnd = new Trajectory2d("Rest2GndIntake", 1);
 
@@ -103,7 +111,19 @@ public class SuperStructure extends SubsystemBase {
     SimpleMatrix pivot = new SimpleMatrix(3, 1);
     pivot.zero();
     mechArm = new RotatingMechanism<>("Arm", armPhys, armAxis, pivot);
-
+    if (Constants.currentMode == Mode.SIM) {
+      mechArm.registerMotor(
+          new KrakenSimIO(ArmConstants.getArmMotorConfig()), ArmConstants.getArmMotorConfig());
+      mechElevator.registerMotor(
+          new KrakenSimIO(ElevatorConstants.getElevatorMotorConfig()),
+          ElevatorConstants.getElevatorMotorConfig());
+    } else {
+      mechArm.registerMotor(
+          new KrakenIO(ArmConstants.getArmMotorConfig()), ArmConstants.getArmMotorConfig());
+      mechElevator.registerMotor(
+          new KrakenIO(ElevatorConstants.getElevatorMotorConfig()),
+          ElevatorConstants.getElevatorMotorConfig());
+    }
     mechSystem.addMechanism(mechElevator);
     mechSystem.addMechanism(mechArm);
     mechSystem.setParentChildRelation("Elevator", "Arm");
