@@ -1,6 +1,13 @@
 package frc.robot.subsystems.SuperStructure;
 
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
+import frc.lib.structure.mechanisms.LinearMechanism;
+import frc.lib.structure.mechanisms.MechanismSystem;
+import frc.lib.structure.mechanisms.RotatingMechanism;
+import frc.lib.structure.mechanisms.SetPoint;
+import frc.lib.structure.mechanisms.SetpointGroup;
+import frc.lib.structure.mechanisms.SetpointGroupGenerator;
+import frc.lib.structure.physics.physicalProperties;
 import frc.robot.Constants.SuperStructureConstants;
 import frc.robot.subsystems.SuperStructure.arm.Arm;
 import frc.robot.subsystems.SuperStructure.arm.ArmConstants;
@@ -11,6 +18,7 @@ import frc.robot.subsystems.SuperStructure.intake.IntakeConstants;
 import frc.robot.subsystems.SuperStructure.wrist.Wrist;
 import frc.robot.util.BlackholePlanner.Setpoint2d;
 import frc.robot.util.BlackholePlanner.Trajectory2d;
+import org.ejml.simple.SimpleMatrix;
 import org.littletonrobotics.junction.AutoLogOutput;
 
 public class SuperStructure extends SubsystemBase {
@@ -20,6 +28,14 @@ public class SuperStructure extends SubsystemBase {
   private final Intake intake;
 
   private upperFeedFoward upperfeedfoward;
+  private final MechanismSystem mechSystem;
+  private final LinearMechanism<?, ?, ?> mechElevator;
+  private final RotatingMechanism<?, ?, ?> mechArm;
+
+  // Trajectory generation and playback
+  private SetpointGroup currentTrajectory;
+  private double trajectoryStartTime;
+  private boolean isFollowingTrajectory = false;
   // load trajectories
   Trajectory2d Rest2Gnd = new Trajectory2d("Rest2GndIntake", 1);
 
@@ -49,29 +65,107 @@ public class SuperStructure extends SubsystemBase {
             ArmConstants._armConfig,
             ElevatorConstants._elevatorConfig,
             IntakeConstants._intakeConfig);
+
+    // Build singularityRobot mechanism system for Elevator+Arm coupling
+    mechSystem = new MechanismSystem("WRCUpper");
+    // Elevator physical properties
+    SimpleMatrix elevCG =
+        new SimpleMatrix(
+            3,
+            1,
+            true,
+            0,
+            0,
+            ElevatorConstants.elevatorInitialPositin
+                + ElevatorConstants.elevatorMaximumPositin / 2.0);
+    SimpleMatrix elevMOI = new SimpleMatrix(3, 3);
+    elevMOI.zero();
+    physicalProperties elevPhys =
+        new physicalProperties(
+            ElevatorConstants._elevatorConfig.elevatorMass,
+            elevCG,
+            elevMOI,
+            java.util.Optional.empty());
+    SimpleMatrix elevAxis = new SimpleMatrix(3, 1, true, 0, 0, 1);
+    SimpleMatrix elevStart = new SimpleMatrix(3, 1);
+    elevStart.zero();
+    mechElevator = new LinearMechanism<>("Elevator", elevPhys, elevAxis, elevStart);
+
+    // Arm physical properties
+    SimpleMatrix armCG = new SimpleMatrix(3, 1, true, ArmConstants.armLength / 2.0, 0, 0);
+    SimpleMatrix armMOI = new SimpleMatrix(3, 3);
+    armMOI.zero();
+    armMOI.set(1, 1, ArmConstants.jkMetersSquared);
+    physicalProperties armPhys =
+        new physicalProperties(
+            ArmConstants._armConfig.armMass, armCG, armMOI, java.util.Optional.empty());
+    SimpleMatrix armAxis = new SimpleMatrix(3, 1, true, 0, 1, 0);
+    SimpleMatrix pivot = new SimpleMatrix(3, 1);
+    pivot.zero();
+    mechArm = new RotatingMechanism<>("Arm", armPhys, armAxis, pivot);
+
+    mechSystem.addMechanism(mechElevator);
+    mechSystem.addMechanism(mechArm);
+    mechSystem.setParentChildRelation("Elevator", "Arm");
   }
 
   public void SetSetpoint2d(Setpoint2d _Setpoint2d, double wristAngle) {
-    torque =
-        upperfeedfoward.toMotorTorque(
-            arm.getAngleRads(),
-            elevator.getPositionMeters(),
+    // Build a 1-sample group at t=0 and follow via mechanism system so we use the same path logic
+    java.util.List<Double> times = java.util.List.of(0.0);
+    java.util.Map<String, SetPoint> sp0 = new java.util.HashMap<>();
+    sp0.put(
+        "Elevator",
+        new SetPoint(
+            _Setpoint2d.x0,
+            _Setpoint2d.v0,
             _Setpoint2d.a0,
-            arm.getOmegaRadPerSec(),
-            _Setpoint2d.a1);
-    // torques[0]就是armtorque
-    // torques[1]就是liftorque
-    elevator.runSetPoint(_Setpoint2d.x0, _Setpoint2d.v0, _Setpoint2d.a0, torque[0]);
-    arm.runSetPoint(_Setpoint2d.x1, _Setpoint2d.v1, _Setpoint2d.a1, torque[1]);
+            _Setpoint2d.ff0)); // allow external ff from path
+    sp0.put("Arm", new SetPoint(_Setpoint2d.x1, _Setpoint2d.v1, _Setpoint2d.a1, _Setpoint2d.ff1));
+    java.util.List<java.util.Map<String, SetPoint>> sps = java.util.List.of(sp0);
+    SetpointGroup group = new SetpointGroup(times, sps);
+    // Use external FF if provided in the setpoint2d
+    boolean useExternalFF = !(Double.isNaN(_Setpoint2d.ff0) && Double.isNaN(_Setpoint2d.ff1));
+    mechSystem.followSetpointGroupAtTime(group, 0.0, useExternalFF);
     wrist.runMotionMagicPosition(wristAngle);
   }
 
   public void SetMotionMagic(double elevatorHeight, double armAngle, double wristAngle) {
-    torque =
-        upperfeedfoward.toMotorTorque(
-            arm.getAngleRads(), elevator.getPositionMeters(), 0, arm.getOmegaRadPerSec(), 0);
-    elevator.runMotionMagicPosition(elevatorHeight, 0, torque[0]);
-    arm.runMotionMagicPosition(armAngle, 0, torque[1]);
+    // Generate trajectory from current state to target state
+    java.util.Map<String, SetpointGroupGenerator.MechanismState> currentStates =
+        new java.util.HashMap<>();
+    java.util.Map<String, SetpointGroupGenerator.MechanismState> targetStates =
+        new java.util.HashMap<>();
+    java.util.Map<String, SetpointGroupGenerator.Constraints> constraints =
+        new java.util.HashMap<>();
+
+    // Get current states from mechanisms
+    currentStates.put(
+        "Elevator",
+        new SetpointGroupGenerator.MechanismState(
+            mechElevator.getCurrentPosition(), mechElevator.getVelocity()));
+    currentStates.put(
+        "Arm",
+        new SetpointGroupGenerator.MechanismState(
+            mechArm.getCurrentAngle(), mechArm.getAngularVelocity()));
+
+    // Set target states
+    targetStates.put("Elevator", new SetpointGroupGenerator.MechanismState(elevatorHeight, 0.0));
+    targetStates.put("Arm", new SetpointGroupGenerator.MechanismState(armAngle, 0.0));
+
+    // Set constraints (you may want to adjust these based on your robot's capabilities)
+    constraints.put("Elevator", new SetpointGroupGenerator.Constraints(2.0, 4.0)); // 2 m/s, 4 m/s²
+    constraints.put("Arm", new SetpointGroupGenerator.Constraints(3.0, 6.0)); // 3 rad/s, 6 rad/s²
+
+    // Generate trajectory
+    SetpointGroupGenerator generator = new SetpointGroupGenerator();
+    currentTrajectory =
+        generator.generate(currentStates, targetStates, constraints, 0.02); // 20ms sampling
+
+    // Start trajectory playback
+    trajectoryStartTime = edu.wpi.first.wpilibj.Timer.getFPGATimestamp();
+    isFollowingTrajectory = true;
+
+    // Set wrist position immediately (wrist doesn't use trajectory)
     wrist.runMotionMagicPosition(wristAngle);
   }
 
@@ -91,7 +185,7 @@ public class SuperStructure extends SubsystemBase {
   }
 
   public boolean atGoal() {
-    return elevator.atGoal() && arm.atGoal() && wrist.atGoal();
+    return mechSystem.areAllMechanismsAtTarget() && wrist.atGoal();
   }
 
   @AutoLogOutput
@@ -99,5 +193,40 @@ public class SuperStructure extends SubsystemBase {
     return elevator.atGoal(_State.elevator_height)
         && arm.atGoal(_State.arm_theta)
         && wrist.atGoal(_State.wrist_theta);
+  }
+
+  @Override
+  public void periodic() {
+    // Update mechanism states
+    mechSystem.updateAllMechanismStates();
+
+    // Follow trajectory if active
+    if (isFollowingTrajectory && currentTrajectory != null) {
+      double currentTime = edu.wpi.first.wpilibj.Timer.getFPGATimestamp();
+      double elapsedTime = currentTime - trajectoryStartTime;
+
+      // Check if trajectory is complete
+      if (elapsedTime >= currentTrajectory.getTimeAtIndex(currentTrajectory.size() - 1)) {
+        isFollowingTrajectory = false;
+        // Set final setpoints to ensure we reach the target
+        java.util.Map<String, SetPoint> finalSetpoints =
+            currentTrajectory.getSetpointsAtIndex(currentTrajectory.size() - 1);
+        mechSystem.applySetpointsWithSystemFeedforward(finalSetpoints);
+      } else {
+        // Follow trajectory at current time
+        mechSystem.followSetpointGroupAtTime(currentTrajectory, elapsedTime);
+      }
+    }
+  }
+
+  /** Check if currently following a trajectory */
+  public boolean isFollowingTrajectory() {
+    return isFollowingTrajectory;
+  }
+
+  /** Stop trajectory following and hold current position */
+  public void stopTrajectory() {
+    isFollowingTrajectory = false;
+    currentTrajectory = null;
   }
 }

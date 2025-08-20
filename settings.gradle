@@ -28,3 +28,11 @@ pluginManagement {
 
 Properties props = System.getProperties();
 props.setProperty("org.gradle.internal.native.headers.unresolved.dependencies.ignore", "true");
+
+// Include singularityRobot as a composite build to use its framework classes
+try {
+    def sibling = new File(rootDir, "../singularityRobot")
+    if (sibling.exists()) {
+        includeBuild(sibling)
+    }
+} catch (Throwable ignored) {}

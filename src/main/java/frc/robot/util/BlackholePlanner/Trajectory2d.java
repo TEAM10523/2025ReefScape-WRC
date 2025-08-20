@@ -37,19 +37,27 @@ public class Trajectory2d {
       // Jackson ObjectMapper to parse JSON
       ObjectMapper objectMapper = new ObjectMapper();
 
-      // Deserialize JSON into a List of Maps
-      List<Map<String, Double>> dataList =
+      // Deserialize JSON into a List of Maps (allowing optional ff fields)
+      List<Map<String, Object>> dataList =
           objectMapper.readValue(jsonContent, new TypeReference<>() {});
 
       // Convert List of Maps into a NavigableMap
       NavigableMap<Double, double[]> navigableMap = new TreeMap<>();
 
-      for (Map<String, Double> entry : dataList) {
-        double time = entry.remove("t"); // Extract 't' as the key
-        double[] values =
-            entry.values().stream()
-                .mapToDouble(Double::doubleValue)
-                .toArray(); // Convert remaining values to array
+      for (Map<String, Object> entry : dataList) {
+        double time = ((Number) entry.remove("t")).doubleValue();
+        // Expected keys: x0,x1,v0,v1,a0,a1, optional ff0,ff1
+        double x0 = ((Number) entry.getOrDefault("x0", 0.0)).doubleValue();
+        double x1 = ((Number) entry.getOrDefault("x1", 0.0)).doubleValue();
+        double v0 = ((Number) entry.getOrDefault("v0", 0.0)).doubleValue();
+        double v1 = ((Number) entry.getOrDefault("v1", 0.0)).doubleValue();
+        double a0 = ((Number) entry.getOrDefault("a0", 0.0)).doubleValue();
+        double a1 = ((Number) entry.getOrDefault("a1", 0.0)).doubleValue();
+        double ff0 =
+            entry.containsKey("ff0") ? ((Number) entry.get("ff0")).doubleValue() : Double.NaN;
+        double ff1 =
+            entry.containsKey("ff1") ? ((Number) entry.get("ff1")).doubleValue() : Double.NaN;
+        double[] values = new double[] {x0, x1, v0, v1, a0, a1, ff0, ff1};
         navigableMap.put(time, values);
       }
       return navigableMap;
@@ -106,7 +114,9 @@ public class Trajectory2d {
         state[2] * speed,
         state[3] * speed,
         state[4] * speed * speed,
-        state[5] * speed * speed);
+        state[5] * speed * speed,
+        state.length > 6 ? state[6] : Double.NaN,
+        state.length > 7 ? state[7] : Double.NaN);
   }
 
   public Setpoint2d getStartlpoint() {
