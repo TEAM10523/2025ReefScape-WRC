@@ -28,6 +28,7 @@ import frc.robot.commands.Auto.Mid103;
 import frc.robot.commands.DefaultSuperStructureCommand;
 import frc.robot.commands.DriveCommands;
 import frc.robot.commands.ScoreCommand;
+import frc.robot.commands.SuperStructureFollowPathCommand;
 import frc.robot.commands.SuperStructureMotionMagicCommand;
 import frc.robot.commands.VerticalIntakeCommands;
 import frc.robot.generated.TunerConstants;
@@ -225,7 +226,7 @@ public class RobotContainer {
                 Set.of(m_SuperStructure, drive)));
     controller
         .triangle()
-        .whileTrue(new SuperStructureMotionMagicCommand(UpperStructureState.ScoreL4, this));
+        .whileTrue(new SuperStructureFollowPathCommand("ScoreL4", this));
     // Commands.defer(
     //     () -> {
     //       return new ScoreCommand(this, new Pose2d(), m_LevelIndex, false);

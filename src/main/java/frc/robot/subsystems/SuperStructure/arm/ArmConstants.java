@@ -9,9 +9,9 @@ public class ArmConstants {
   public static final double armRadius = 0.494;
   public static final double armGearRatio = 80. * 62. * 60. / (18. * 18. * 10.);
 
-  public static final double kp = 600;
+  public static final double kp = 20; // 200
   public static final double Ki = 0.0;
-  public static final double Kd = 80; // 0.0;
+  public static final double Kd = 2; // 20
   public static final double Kg = 0;
   public static final double Ks = 5;
   public static final double Kv = 0;

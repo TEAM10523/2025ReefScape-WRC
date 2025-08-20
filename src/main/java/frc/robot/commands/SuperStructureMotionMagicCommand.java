@@ -34,14 +34,13 @@ public class SuperStructureMotionMagicCommand extends Command {
   }
 
   @Override
-  public void initialize() {}
-
-  @Override
-  public void execute() {
-
+  public void initialize() {
     m_RobotContainer.m_SuperStructure.SetMotionMagic(
         m_TargetHeight, m_TargetArmAngle, m_WristAngle);
   }
+
+  @Override
+  public void execute() {}
 
   @Override
   public void end(boolean interrupted) {

@@ -664,7 +664,7 @@ def demo():
         'Elevator': Constraints(
             max_vel=100.0, max_acc=120.0, jerk_max=1000.0, pos_min=0.0, pos_max=1.4,
             v_cost=0, a_cost=0, x_cost=0.0, u_cost=0,
-            effort_max=650  # set to override SystemParams.elevator_force_max if desired
+            effort_max=450  # set to override SystemParams.elevator_force_max if desired
         ),
         'Arm': Constraints(
             max_vel=7.5, max_acc=5000.0, jerk_max=1000.0, pos_min=-3.8, pos_max=3.8,
@@ -676,8 +676,8 @@ def demo():
     # Snapshots (no time)
     snapshots: List[Dict[str, MechanismState]] = [
         {
-            'Elevator': MechanismState(position=0.62, velocity=0.0),
-            'Arm':      MechanismState(position=math.radians(-70-90+360), velocity=0.0),
+            'Elevator': MechanismState(position=0., velocity=0.0),
+            'Arm':      MechanismState(position=math.radians(90), velocity=0.0),
         },
         # {
         #     'Elevator': MechanismState(position=1.25, velocity=None),
@@ -685,7 +685,7 @@ def demo():
         # },
         {
             'Elevator': MechanismState(position=1.38, velocity=0.0),
-            'Arm':      MechanismState(position=math.radians(137-90), velocity=0.0),
+            'Arm':      MechanismState(position=math.radians(137), velocity=0.0),
         }
     ]
 
@@ -694,9 +694,9 @@ def demo():
 
     # Placeholder physical params for coupled dynamics (tune to your robot)
     params = SystemParams(
-        elevator_mass=16.0,       # kg (carriage + payload + portion of arm translating)
+        elevator_mass=19.0,       # kg (carriage + payload + portion of arm translating)
         arm_mass=4.2,             # kg (effective rotating mass)
-        arm_cg_length=0.35,       # m (pivot -> arm COM)
+        arm_cg_length=0.5,       # m (pivot -> arm COM)
         arm_moi=0.5,              # kg*m^2 (about pivot)
         gravity=9.81,
     )

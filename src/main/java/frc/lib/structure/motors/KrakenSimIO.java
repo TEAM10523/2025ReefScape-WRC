@@ -127,7 +127,7 @@ public class KrakenSimIO implements MotorIO {
 
     // Calculate load inertia (including motor rotor inertia)
     double motorInertia = 0.001; // kg⋅m² (typical for Kraken)
-    double loadInertia = 10; // kg⋅m²
+    double loadInertia = 1; // kg⋅m²
     double totalInertia = motorInertia + loadInertia;
 
     // Calculate acceleration from torque

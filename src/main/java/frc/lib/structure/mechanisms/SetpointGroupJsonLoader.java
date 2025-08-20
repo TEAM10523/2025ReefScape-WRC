@@ -21,6 +21,9 @@ import java.util.Map;
 public class SetpointGroupJsonLoader {
   private static final Gson GSON = new Gson();
 
+  /**
+   * Load SetpointGroup from a File object.
+   */
   public SetpointGroup load(File file) throws IOException {
     try (FileReader reader = new FileReader(file)) {
       JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
@@ -75,5 +78,35 @@ public class SetpointGroupJsonLoader {
 
       return new SetpointGroup(times, all);
     }
+  }
+
+  /**
+   * Load SetpointGroup from a string path or filename.
+   * If the string doesn't contain a path separator, it's treated as a filename in the deploy directory.
+   * 
+   * @param pathOrFilename The file path or filename
+   * @return SetpointGroup loaded from the file
+   * @throws IOException if the file cannot be read
+   */
+  public SetpointGroup load(String pathOrFilename) throws IOException {
+    File file;
+    
+    // Check if the string contains a path separator (indicating it's a full path)
+    if (pathOrFilename.contains(File.separator) || pathOrFilename.contains("/") || pathOrFilename.contains("\\")) {
+      // It's a full path
+      file = new File(pathOrFilename);
+    } else {
+      // It's just a filename, assume it's in the deploy directory
+      // Note: This requires edu.wpi.first.wpilibj.Filesystem, but we can't import it here
+      // So we'll use a relative path approach
+      file = new File("src/main/deploy/" + pathOrFilename);
+      
+      // If that doesn't exist, try without .json extension
+      if (!file.exists() && !pathOrFilename.endsWith(".json")) {
+        file = new File("src/main/deploy/" + pathOrFilename + ".json");
+      }
+    }
+    
+    return load(file);
   }
 }
