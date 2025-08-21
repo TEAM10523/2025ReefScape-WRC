@@ -122,23 +122,26 @@ public class RotatingMechanism<
   protected void updateStateFromMotorInputs() {
     // Update rotating mechanism state from motor inputs (average of all motors)
     if (getMotorCount() > 0) {
-      double avgAngle = 0.0;
-      double avgAngularVelocity = 0.0;
-      double avgAngularAcceleration = 0.0;
+      double avgMotorAngle = 0.0;
+      double avgMotorAngularVelocity = 0.0;
+      double avgMotorAngularAcceleration = 0.0;
 
       for (MotorInputs inputs : getMotorInputs()) {
-        avgAngle += inputs.position;
-        avgAngularVelocity += inputs.velocity;
-        avgAngularAcceleration += inputs.acceleration;
+        avgMotorAngle += inputs.position;
+        avgMotorAngularVelocity += inputs.velocity;
+        avgMotorAngularAcceleration += inputs.acceleration;
       }
 
-      avgAngle /= getMotorCount();
-      avgAngularVelocity /= getMotorCount();
-      avgAngularAcceleration /= getMotorCount();
+      avgMotorAngle /= getMotorCount();
+      avgMotorAngularVelocity /= getMotorCount();
+      avgMotorAngularAcceleration /= getMotorCount();
 
-      setCurrentAngle(avgAngle);
-      setAngularVelocity(avgAngularVelocity);
-      setAngularAcceleration(avgAngularAcceleration);
+      // Convert motor angular units to mechanism angular units
+      // Motor position is in rotations, convert to radians
+      // Gear ratio is handled by Phoenix 6 SensorToMechanismRatio
+      setCurrentAngle(avgMotorAngle * 2.0 * Math.PI);
+      setAngularVelocity(avgMotorAngularVelocity * 2.0 * Math.PI);
+      setAngularAcceleration(avgMotorAngularAcceleration * 2.0 * Math.PI);
     }
   }
 
@@ -304,26 +307,90 @@ public class RotatingMechanism<
     }
     Logger.recordOutput("FF/" + getName() + "/AxisTorque", axisTorque);
 
-    // Calculate total gear ratio and efficiency
-    double totalGearRatio = 0.0;
-
-    for (MotorConfig config : motorConfigs) {
-      totalGearRatio += config.gearRatio;
-    }
-
-    // Distribute torque based on gear ratio and efficiency
+    // Convert mechanism torque to motor torque using gear ratios
+    // τ_motor = τ_mechanism / gearRatio
     for (int i = 0; i < getMotorCount(); i++) {
       MotorConfig config = motorConfigs.get(i);
-      double motorRatio = config.gearRatio / totalGearRatio;
-      double motorEfficiency = 0.85; // Individual motor efficiency
-
-      // Torque = total torque * motor ratio / motor efficiency
-      double motorTorque = axisTorque * motorRatio / motorEfficiency;
+      double motorTorque = axisTorque / config.gearRatio;
       motorFeedforwards.add(motorTorque);
-      String motorName = config.name != null ? config.name : (getName() + "/motor" + i);
-      Logger.recordOutput("FF/" + getName() + "/Motor/" + motorName + "/Feedforward", motorTorque);
     }
 
     return motorFeedforwards;
+  }
+
+  // ========== Implementation of Abstract Methods ==========
+
+  @Override
+  public double getCurrentPosition() {
+    return currentAngle;
+  }
+
+  @Override
+  public double getCurrentVelocity() {
+    return angularVelocity;
+  }
+
+  @Override
+  public double getCurrentAcceleration() {
+    return angularAcceleration;
+  }
+
+  @Override
+  public String getUnits() {
+    return "rad";
+  }
+
+  @Override
+  protected double convertSetpointPositionToMotorUnits(double setpointPosition) {
+    // Convert angular position (radians) to motor rotations
+    // Motor rotations = angular_position / (2π)
+    return setpointPosition;
+  }
+
+  @Override
+  protected double convertSetpointVelocityToMotorUnits(double setpointVelocity) {
+    // Convert angular velocity (rad/s) to motor rotations/sec
+    // Motor rotations/sec = angular_velocity / (2π)
+    return setpointVelocity;
+  }
+
+  @Override
+  protected double convertSetpointAccelerationToMotorUnits(double setpointAcceleration) {
+    // Convert angular acceleration (rad/s²) to motor rotations/sec²
+    // Motor rotations/sec² = angular_acceleration / (2π)
+    return setpointAcceleration;
+  }
+
+  /**
+   * Reset position to specified value using Phoenix 6 motor control
+   *
+   * @param newAngle New angle in radians
+   */
+  public void resetPosition(double newAngle) {
+    // Convert angular position to motor rotations
+    // Motor rotations = angular_position / (2π)
+    // Gear ratio is handled by Phoenix 6 SensorToMechanismRatio
+    double motorPosition = newAngle / (2.0 * Math.PI);
+
+    // Update internal state
+    setCurrentAngle(newAngle);
+
+    // Reset motor encoder position for all motors
+    for (int i = 0; i < motorIOs.size(); i++) {
+      motorIOs.get(i).setPosition(motorPosition);
+    }
+  }
+
+  @Override
+  protected void logSubclassState(String prefix) {
+    Logger.recordOutput(prefix + "Rotating/Angle_rad", currentAngle);
+    Logger.recordOutput(prefix + "Rotating/Angle_deg", Math.toDegrees(currentAngle));
+    Logger.recordOutput(prefix + "Rotating/AngularVelocity_radps", angularVelocity);
+    Logger.recordOutput(prefix + "Rotating/AngularVelocity_degps", Math.toDegrees(angularVelocity));
+    Logger.recordOutput(prefix + "Rotating/AngularAcceleration_radps2", angularAcceleration);
+    Logger.recordOutput(
+        prefix + "Rotating/AngularAcceleration_degps2", Math.toDegrees(angularAcceleration));
+
+    // Gear ratio is handled by Phoenix 6 SensorToMechanismRatio
   }
 }

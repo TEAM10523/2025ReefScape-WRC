@@ -1,9 +1,7 @@
 package frc.robot.commands;
 
-import edu.wpi.first.wpilibj.Timer;
 import edu.wpi.first.wpilibj2.command.Command;
 import frc.robot.RobotContainer;
-import frc.robot.util.BlackholePlanner.Setpoint2d;
 import frc.robot.util.BlackholePlanner.Trajectory2d;
 
 public class SuperStructureFollowPathCommand extends Command {
@@ -33,15 +31,11 @@ public class SuperStructureFollowPathCommand extends Command {
 
   @Override
   public void initialize() {
-    StartTimeStamps = Timer.getFPGATimestamp();
+    m_RobotContainer.m_SuperStructure.followTrajFromFile("generated_profile", m_WristAngle);
   }
 
   @Override
-  public void execute() {
-    double deltaTime = Timer.getFPGATimestamp() - StartTimeStamps;
-    Setpoint2d _SetPoint2d = m_Trajectory2d.getSetpoint(deltaTime);
-    m_RobotContainer.m_SuperStructure.SetSetpoint2d(_SetPoint2d, m_WristAngle);
-  }
+  public void execute() {}
 
   @Override
   public void end(boolean interrupted) {

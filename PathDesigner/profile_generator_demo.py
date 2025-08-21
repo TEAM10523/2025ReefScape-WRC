@@ -679,13 +679,13 @@ def demo():
             'Elevator': MechanismState(position=0., velocity=0.0),
             'Arm':      MechanismState(position=math.radians(90), velocity=0.0),
         },
-        # {
-        #     'Elevator': MechanismState(position=1.25, velocity=None),
-        #     'Arm':      MechanismState(position=math.radians(), velocity=None),
-        # },
         {
-            'Elevator': MechanismState(position=1.38, velocity=0.0),
-            'Arm':      MechanismState(position=math.radians(137), velocity=0.0),
+            'Elevator': MechanismState(position=0.4, velocity=None),
+            'Arm':      MechanismState(position=math.radians(135), velocity=None),
+        },
+        {
+            'Elevator': MechanismState(position=0.6, velocity=0.0),
+            'Arm':      MechanismState(position=math.radians(45), velocity=0.0),
         }
     ]
 

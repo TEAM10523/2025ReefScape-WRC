@@ -11,6 +11,9 @@ public class DefaultSuperStructureCommand extends Command {
     m_RobotContainer = _RobotContainer;
     // addRequirements(m_RobotContainer.drive);
     addRequirements(m_RobotContainer.m_SuperStructure);
+    m_RobotContainer.m_SuperStructure.SetMotionMagic(
+        SuperStructureConstants.UpperStructureState.Rest);
+    m_RobotContainer.m_SuperStructure.SetIntakeVoltage(0);
   }
 
   @Override
@@ -18,9 +21,6 @@ public class DefaultSuperStructureCommand extends Command {
 
   @Override
   public void execute() {
-    m_RobotContainer.m_SuperStructure.SetMotionMagic(
-        SuperStructureConstants.UpperStructureState.Rest);
-    m_RobotContainer.m_SuperStructure.SetIntakeVoltage(0);
     // m_RobotContainer.m_SuperStructure.
   }
 

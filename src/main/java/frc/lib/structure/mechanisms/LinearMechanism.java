@@ -27,6 +27,9 @@ public class LinearMechanism<
   private SimpleMatrix motionAxis; // Motion axis vector
   private SimpleMatrix startPoint; // Starting point
 
+  // Sprocket radius for converting between linear and angular motion
+  private double sprocketRadius = 0.0222377; // Default sprocket radius (meters)
+
   public LinearMechanism(
       String name,
       physicalProperties properties,
@@ -38,6 +41,24 @@ public class LinearMechanism<
     this.currentPosition = 0.0;
     this.velocity = 0.0;
     this.acceleration = 0.0;
+  }
+
+  /**
+   * Set sprocket radius for linear-to-angular conversion
+   *
+   * @param radius Sprocket radius in meters
+   */
+  public void setSprocketRadius(double radius) {
+    this.sprocketRadius = radius;
+  }
+
+  /**
+   * Get sprocket radius
+   *
+   * @return Sprocket radius in meters
+   */
+  public double getSprocketRadius() {
+    return sprocketRadius;
   }
 
   /**
@@ -65,15 +86,6 @@ public class LinearMechanism<
    */
   public void setAcceleration(double acceleration) {
     this.acceleration = acceleration;
-  }
-
-  /**
-   * Get current position
-   *
-   * @return Current position (meters)
-   */
-  public double getCurrentPosition() {
-    return currentPosition;
   }
 
   /**
@@ -132,23 +144,26 @@ public class LinearMechanism<
   protected void updateStateFromMotorInputs() {
     // Update linear mechanism state from motor inputs (average of all motors)
     if (getMotorCount() > 0) {
-      double avgPosition = 0.0;
-      double avgVelocity = 0.0;
-      double avgAcceleration = 0.0;
+      double avgMotorPosition = 0.0;
+      double avgMotorVelocity = 0.0;
+      double avgMotorAcceleration = 0.0;
 
       for (MotorInputs inputs : getMotorInputs()) {
-        avgPosition += inputs.position;
-        avgVelocity += inputs.velocity;
-        avgAcceleration += inputs.acceleration;
+        avgMotorPosition += inputs.position;
+        avgMotorVelocity += inputs.velocity;
+        avgMotorAcceleration += inputs.acceleration;
       }
 
-      avgPosition /= getMotorCount();
-      avgVelocity /= getMotorCount();
-      avgAcceleration /= getMotorCount();
+      avgMotorPosition /= getMotorCount();
+      avgMotorVelocity /= getMotorCount();
+      avgMotorAcceleration /= getMotorCount();
 
-      setCurrentPosition(avgPosition);
-      setVelocity(avgVelocity);
-      setAcceleration(avgAcceleration);
+      // Convert motor angular units to linear units using sprocket radius
+      // Motor position is in rotations, convert to linear position in meters
+      // Gear ratio is handled by Phoenix 6 SensorToMechanismRatio
+      setCurrentPosition(avgMotorPosition * 2.0 * Math.PI * sprocketRadius);
+      setVelocity(avgMotorVelocity * 2.0 * Math.PI * sprocketRadius);
+      setAcceleration(avgMotorAcceleration * 2.0 * Math.PI * sprocketRadius);
     }
   }
 
@@ -273,28 +288,92 @@ public class LinearMechanism<
     }
     Logger.recordOutput("FF/" + getName() + "/AxisForce", axisForce);
 
-    // Calculate total gear ratio and efficiency
-    double totalGearRatio = 0.0;
-
-    for (MotorConfig config : motorConfigs) {
-      totalGearRatio += config.gearRatio;
-      // Efficiency is applied per-motor below; no need to sum here
-    }
-
-    // Distribute based on gear ratio and efficiency
+    // Convert linear force to motor torque using sprocket radius and gear ratios
+    // τ_motor = F_linear * r_sprocket / gearRatio
     for (int i = 0; i < getMotorCount(); i++) {
       MotorConfig config = motorConfigs.get(i);
-      double motorRatio = config.gearRatio / totalGearRatio;
-      double motorEfficiency = 0.85; // Individual motor efficiency
-
-      // Feedforward per motor: proportionally share required axis force
-      double motorFeedforward = axisForce * motorRatio / motorEfficiency;
-      motorFeedforwards.add(motorFeedforward);
-      String motorName = config.name != null ? config.name : (getName() + "/motor" + i);
-      Logger.recordOutput(
-          "FF/" + getName() + "/Motor/" + motorName + "/Feedforward", motorFeedforward);
+      double motorTorque = axisForce * sprocketRadius / config.gearRatio;
+      motorFeedforwards.add(motorTorque);
     }
 
     return motorFeedforwards;
+  }
+
+  // ========== Implementation of Abstract Methods ==========
+
+  @Override
+  public double getCurrentPosition() {
+    return currentPosition;
+  }
+
+  @Override
+  public double getCurrentVelocity() {
+    return velocity;
+  }
+
+  @Override
+  public double getCurrentAcceleration() {
+    return acceleration;
+  }
+
+  @Override
+  public String getUnits() {
+    return "m";
+  }
+
+  @Override
+  protected double convertSetpointPositionToMotorUnits(double setpointPosition) {
+    // Convert linear position (meters) to motor rotations
+    // Motor rotations = linear_position / (2π * sprocket_radius)
+    // Gear ratio is handled by Phoenix 6 SensorToMechanismRatio
+
+    return setpointPosition / (sprocketRadius);
+  }
+
+  @Override
+  protected double convertSetpointVelocityToMotorUnits(double setpointVelocity) {
+    // Convert linear velocity (m/s) to motor rotations/sec
+    // Motor rotations/sec = linear_velocity / (2π * sprocket_radius)
+    // Gear ratio is handled by Phoenix 6 SensorToMechanismRatio
+    return setpointVelocity / (sprocketRadius);
+  }
+
+  @Override
+  protected double convertSetpointAccelerationToMotorUnits(double setpointAcceleration) {
+    // Convert linear acceleration (m/s²) to motor rotations/sec²
+    // Motor rotations/sec² = linear_acceleration / (2π * sprocket_radius)
+    // Gear ratio is handled by Phoenix 6 SensorToMechanismRatio
+    return setpointAcceleration / (2.0 * Math.PI * sprocketRadius);
+  }
+
+  /**
+   * Reset position to specified value using Phoenix 6 motor control
+   *
+   * @param newPosition New position in meters
+   */
+  public void resetPosition(double newPosition) {
+    // Convert linear position to motor rotations
+    // Motor rotations = linear_position / (2π * sprocket_radius)
+    // Gear ratio is handled by Phoenix 6 SensorToMechanismRatio
+    double motorPosition = newPosition / (2.0 * Math.PI * sprocketRadius);
+
+    // Update internal state
+    setCurrentPosition(newPosition);
+
+    // Reset motor encoder position for all motors
+    for (int i = 0; i < motorIOs.size(); i++) {
+      motorIOs.get(i).setPosition(motorPosition);
+    }
+  }
+
+  @Override
+  protected void logSubclassState(String prefix) {
+    Logger.recordOutput(prefix + "Linear/Position", currentPosition);
+    Logger.recordOutput(prefix + "Linear/Velocity", velocity);
+    Logger.recordOutput(prefix + "Linear/Acceleration", acceleration);
+    Logger.recordOutput(prefix + "Linear/SprocketRadius", sprocketRadius);
+
+    // Log motor-to-linear conversion factors
+    Logger.recordOutput(prefix + "Linear/MotorToLinearFactor", 2.0 * Math.PI * sprocketRadius);
   }
 }

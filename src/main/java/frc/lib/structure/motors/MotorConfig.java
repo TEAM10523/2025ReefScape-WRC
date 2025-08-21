@@ -29,7 +29,7 @@ public class MotorConfig implements ConfigIO {
   public boolean reversed = false;
   public boolean isBreak = false;
   public boolean continuous = false;
-  public boolean isInnerSyncronized = true;
+  public boolean isInnerSyncronized = false;
 
   public double stallTorque = 0;
   public double freeVel = 0;

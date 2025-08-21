@@ -9,9 +9,9 @@ public class ArmConstants {
   public static final double armRadius = 0.494;
   public static final double armGearRatio = 80. * 62. * 60. / (18. * 18. * 10.);
 
-  public static final double kp = 20; // 200
+  public static final double kp = 200; // 200
   public static final double Ki = 0.0;
-  public static final double Kd = 2; // 20
+  public static final double Kd = 20; // 20
   public static final double Kg = 0;
   public static final double Ks = 5;
   public static final double Kv = 0;
@@ -48,6 +48,14 @@ public class ArmConstants {
     ArmConfig.kA = Ka;
     ArmConfig.kT = Kf;
     ArmConfig.gearRatio = armGearRatio;
+    ArmConfig.maxVel = velocity;
+    ArmConfig.maxAcc = acceleration;
+    ArmConfig.updateFrequency = 100.0; // 100 Hz update frequency
+    ArmConfig.isInnerSyncronized = false; // Enable synchronized signal reading
+    ArmConfig.isBreak = true; // Enable brake mode
+    ArmConfig.supplyCurrentLimitEnabled = true;
+    ArmConfig.supplyCurrentLimit = 40.0;
+
     return ArmConfig;
   }
 }

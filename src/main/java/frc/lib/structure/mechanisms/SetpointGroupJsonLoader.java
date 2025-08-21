@@ -21,9 +21,26 @@ import java.util.Map;
 public class SetpointGroupJsonLoader {
   private static final Gson GSON = new Gson();
 
-  /**
-   * Load SetpointGroup from a File object.
-   */
+  // Configuration for unit conversion
+  private final double elevatorSprocketRadius;
+  private final double elevatorGearRatio;
+  private final double armGearRatio;
+
+  public SetpointGroupJsonLoader() {
+    // Default values - should be overridden with actual robot parameters
+    this.elevatorSprocketRadius = 0.0222377; // meters
+    this.elevatorGearRatio = 4.5;
+    this.armGearRatio = 165.33;
+  }
+
+  public SetpointGroupJsonLoader(
+      double elevatorSprocketRadius, double elevatorGearRatio, double armGearRatio) {
+    this.elevatorSprocketRadius = elevatorSprocketRadius;
+    this.elevatorGearRatio = elevatorGearRatio;
+    this.armGearRatio = armGearRatio;
+  }
+
+  /** Load SetpointGroup from a File object. */
   public SetpointGroup load(File file) throws IOException {
     try (FileReader reader = new FileReader(file)) {
       JsonObject root = JsonParser.parseReader(reader).getAsJsonObject();
@@ -70,7 +87,34 @@ public class SetpointGroupJsonLoader {
           } else if (sp.has("ffTotal")) {
             ff = sp.get("ffTotal").getAsDouble();
           }
-          map.put(name, new SetPoint(pos, vel, acc, ff));
+          // Convert feedforward units based on mechanism type
+          // PathDesigner outputs:
+          // - Elevator: N (linear force)
+          // - Arm: N·m (torque)
+          // We need to convert these to motor torque units (N·m) considering gear ratios
+          double convertedFF = ff;
+          if (!Double.isNaN(ff)) {
+            if (name.equals("Elevator")) {
+              // Elevator: convert linear force to motor torque
+              // τ_motor = F_linear * r_sprocket / gearRatio
+              convertedFF = ff * elevatorSprocketRadius / elevatorGearRatio;
+              System.out.println(
+                  String.format(
+                      "Elevator FF conversion: %.3f N -> %.3f N·m (r=%.6f, gr=%.3f)",
+                      ff, convertedFF, elevatorSprocketRadius, elevatorGearRatio));
+            } else if (name.equals("Arm")) {
+              // Arm: convert mechanism torque to motor torque
+              // τ_motor = τ_mechanism / gearRatio
+              convertedFF = ff / armGearRatio;
+              System.out.println(
+                  String.format(
+                      "Arm FF conversion: %.3f N·m -> %.3f N·m (gr=%.3f)",
+                      ff, convertedFF, armGearRatio));
+            }
+            // For other mechanisms, assume it's already in motor torque units
+          }
+
+          map.put(name, new SetPoint(pos, vel, acc, convertedFF));
         }
         times.add(t);
         all.add(map);
@@ -81,18 +125,20 @@ public class SetpointGroupJsonLoader {
   }
 
   /**
-   * Load SetpointGroup from a string path or filename.
-   * If the string doesn't contain a path separator, it's treated as a filename in the deploy directory.
-   * 
+   * Load SetpointGroup from a string path or filename. If the string doesn't contain a path
+   * separator, it's treated as a filename in the deploy directory.
+   *
    * @param pathOrFilename The file path or filename
    * @return SetpointGroup loaded from the file
    * @throws IOException if the file cannot be read
    */
   public SetpointGroup load(String pathOrFilename) throws IOException {
     File file;
-    
+
     // Check if the string contains a path separator (indicating it's a full path)
-    if (pathOrFilename.contains(File.separator) || pathOrFilename.contains("/") || pathOrFilename.contains("\\")) {
+    if (pathOrFilename.contains(File.separator)
+        || pathOrFilename.contains("/")
+        || pathOrFilename.contains("\\")) {
       // It's a full path
       file = new File(pathOrFilename);
     } else {
@@ -100,13 +146,13 @@ public class SetpointGroupJsonLoader {
       // Note: This requires edu.wpi.first.wpilibj.Filesystem, but we can't import it here
       // So we'll use a relative path approach
       file = new File("src/main/deploy/" + pathOrFilename);
-      
+
       // If that doesn't exist, try without .json extension
       if (!file.exists() && !pathOrFilename.endsWith(".json")) {
         file = new File("src/main/deploy/" + pathOrFilename + ".json");
       }
     }
-    
+
     return load(file);
   }
 }

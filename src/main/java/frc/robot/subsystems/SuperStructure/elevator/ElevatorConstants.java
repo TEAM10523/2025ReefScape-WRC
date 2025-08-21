@@ -48,6 +48,14 @@ public class ElevatorConstants {
     elevatorConfig.kA = Ka;
     elevatorConfig.kT = Kf;
     elevatorConfig.gearRatio = elevatorGearRatio;
+    elevatorConfig.maxVel = velocity;
+    elevatorConfig.maxAcc = acceleration;
+    elevatorConfig.updateFrequency = 100.0; // 100 Hz update frequency
+    elevatorConfig.isInnerSyncronized = false; // Enable synchronized signal reading
+    elevatorConfig.isBreak = true; // Enable brake mode
+    elevatorConfig.supplyCurrentLimitEnabled = true;
+    elevatorConfig.reversed = true;
+    elevatorConfig.supplyCurrentLimit = 80.0;
     return elevatorConfig;
   }
 }

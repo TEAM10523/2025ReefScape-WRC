@@ -23,34 +23,27 @@ import edu.wpi.first.wpilibj2.command.Commands;
 import edu.wpi.first.wpilibj2.command.InstantCommand;
 import edu.wpi.first.wpilibj2.command.button.CommandPS5Controller;
 import edu.wpi.first.wpilibj2.command.sysid.SysIdRoutine;
-import frc.robot.Constants.SuperStructureConstants.UpperStructureState;
 import frc.robot.commands.Auto.Mid103;
 import frc.robot.commands.DefaultSuperStructureCommand;
 import frc.robot.commands.DriveCommands;
 import frc.robot.commands.ScoreCommand;
 import frc.robot.commands.SuperStructureFollowPathCommand;
-import frc.robot.commands.SuperStructureMotionMagicCommand;
 import frc.robot.commands.VerticalIntakeCommands;
 import frc.robot.generated.TunerConstants;
 import frc.robot.subsystems.SuperStructure.SuperStructure;
 import frc.robot.subsystems.SuperStructure.arm.Arm;
 import frc.robot.subsystems.SuperStructure.arm.ArmIO;
-import frc.robot.subsystems.SuperStructure.arm.ArmIOKraken;
 import frc.robot.subsystems.SuperStructure.elevator.Elevator;
 import frc.robot.subsystems.SuperStructure.elevator.ElevatorIO;
-import frc.robot.subsystems.SuperStructure.elevator.ElevatorIOKrakenFOC;
 import frc.robot.subsystems.SuperStructure.intake.Intake;
 import frc.robot.subsystems.SuperStructure.intake.IntakeIO;
-import frc.robot.subsystems.SuperStructure.intake.IntakeIOKrakenFOC;
 import frc.robot.subsystems.SuperStructure.wrist.Wrist;
 import frc.robot.subsystems.SuperStructure.wrist.WristIO;
 import frc.robot.subsystems.SuperStructure.wrist.WristIOKrakenFOC;
 import frc.robot.subsystems.drive.Drive;
 import frc.robot.subsystems.drive.GyroIO;
-import frc.robot.subsystems.drive.GyroIOPigeon2;
 import frc.robot.subsystems.drive.ModuleIO;
 import frc.robot.subsystems.drive.ModuleIOSim;
-import frc.robot.subsystems.drive.ModuleIOTalonFX;
 import frc.robot.subsystems.vision.Vision;
 import frc.robot.subsystems.vision.VisionConstants;
 import java.util.Set;
@@ -88,15 +81,15 @@ public class RobotContainer {
         // Real robot, instantiate hardware IO implementations
         drive =
             new Drive(
-                new GyroIOPigeon2(),
-                new ModuleIOTalonFX(TunerConstants.FrontLeft),
-                new ModuleIOTalonFX(TunerConstants.FrontRight),
-                new ModuleIOTalonFX(TunerConstants.BackLeft),
-                new ModuleIOTalonFX(TunerConstants.BackRight));
+                new GyroIO() {},
+                new ModuleIOSim(TunerConstants.FrontLeft),
+                new ModuleIOSim(TunerConstants.FrontRight),
+                new ModuleIOSim(TunerConstants.BackLeft),
+                new ModuleIOSim(TunerConstants.BackRight));
         vision = new Vision(VisionConstants.ios, VisionConstants.configs, drive);
-        m_Arm = new Arm(new ArmIOKraken());
-        m_Elevator = new Elevator(new ElevatorIOKrakenFOC());
-        m_Intake = new Intake(new IntakeIOKrakenFOC());
+        m_Arm = new Arm(new ArmIO() {});
+        m_Elevator = new Elevator(new ElevatorIO() {});
+        m_Intake = new Intake(new IntakeIO() {});
         m_Wrist = new Wrist(new WristIOKrakenFOC());
         m_SuperStructure = new SuperStructure(m_Arm, m_Elevator, m_Wrist, m_Intake);
         break;
@@ -224,9 +217,7 @@ public class RobotContainer {
             Commands.defer(
                 () -> ScoreCommand.getClosestReefCommand(this, m_LRIndex, m_LevelIndex),
                 Set.of(m_SuperStructure, drive)));
-    controller
-        .triangle()
-        .whileTrue(new SuperStructureFollowPathCommand("ScoreL4", this));
+    controller.triangle().whileTrue(new SuperStructureFollowPathCommand("ScoreL4", this, 0));
     // Commands.defer(
     //     () -> {
     //       return new ScoreCommand(this, new Pose2d(), m_LevelIndex, false);

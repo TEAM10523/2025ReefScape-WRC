@@ -271,9 +271,9 @@ public class MechanismSystem {
         double ff = (i < motorFFs.size()) ? motorFFs.get(i) : 0.0;
         MotorRequest req =
             new MotorRequest()
-                .withPosition(sp.position)
-                .withVelocity(sp.velocity)
-                .withAcceleration(sp.acceleration)
+                .withPosition(mech.convertSetpointPositionToMotorUnits(sp.position))
+                .withVelocity(mech.convertSetpointVelocityToMotorUnits(sp.velocity))
+                .withAcceleration(mech.convertSetpointAccelerationToMotorUnits(sp.acceleration))
                 .withFeedforward(ff);
         mech.motorIOs.get(i).set(req);
       }

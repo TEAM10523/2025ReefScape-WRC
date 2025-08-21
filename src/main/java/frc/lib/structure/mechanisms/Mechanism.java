@@ -19,8 +19,12 @@ import frc.lib.structure.sensor;
 import java.util.ArrayList;
 import java.util.List;
 import org.ejml.simple.SimpleMatrix;
+import org.littletonrobotics.junction.Logger;
 
-/** Add your docs here. */
+/**
+ * Abstract base class for all mechanisms. Provides common functionality for motor control, state
+ * management, and debugging.
+ */
 public abstract class Mechanism<
         Tconfig extends configBase, Tinputs extends inputBase, Trequest extends requestBase>
     extends SubsystemBase implements physicalObject<Tconfig>, sensor<Tinputs>, actuator<Trequest> {
@@ -38,6 +42,9 @@ public abstract class Mechanism<
   // Control parameters
   protected double positionTolerance = 0.01; // meters or radians
   protected double velocityTolerance = 0.1; // m/s or rad/s
+
+  // Logging control
+  protected boolean enableLogging = true;
 
   public Mechanism(String name, physicalProperties properties) {
     this.name = name;
@@ -111,6 +118,11 @@ public abstract class Mechanism<
         motorIOs.get(i).updateInputs(motorInputs.get(i));
       }
       updateStateFromMotorInputs();
+
+      // Log mechanism state
+      if (enableLogging) {
+        logMechanismState();
+      }
     }
   }
 
@@ -140,19 +152,49 @@ public abstract class Mechanism<
       // Distribute feedforward among motors based on their configuration
       List<Double> motorFeedforwards = distributeFeedforwardAmongMotors(totalFeedforward);
 
+      // Convert setpoint to motor units before sending to motors
+      double motorPosition = convertSetpointPositionToMotorUnits(currentSetpoint.position);
+      double motorVelocity = convertSetpointVelocityToMotorUnits(currentSetpoint.velocity);
+      double motorAcceleration =
+          convertSetpointAccelerationToMotorUnits(currentSetpoint.acceleration);
+
       // Send commands to all motors
       for (int i = 0; i < motorIOs.size(); i++) {
         MotorRequest request =
             new MotorRequest()
-                .withPosition(currentSetpoint.position)
-                .withVelocity(currentSetpoint.velocity)
-                .withAcceleration(currentSetpoint.acceleration)
+                .withPosition(motorPosition)
+                .withVelocity(motorVelocity)
+                .withAcceleration(motorAcceleration)
                 .withFeedforward(motorFeedforwards.get(i));
 
         motorIOs.get(i).set(request);
       }
     }
   }
+
+  /**
+   * Convert setpoint position from mechanism units to motor units (rotations)
+   *
+   * @param setpointPosition Position in mechanism units
+   * @return Position in motor rotations
+   */
+  protected abstract double convertSetpointPositionToMotorUnits(double setpointPosition);
+
+  /**
+   * Convert setpoint velocity from mechanism units to motor units (rotations/sec)
+   *
+   * @param setpointVelocity Velocity in mechanism units
+   * @return Velocity in motor rotations/sec
+   */
+  protected abstract double convertSetpointVelocityToMotorUnits(double setpointVelocity);
+
+  /**
+   * Convert setpoint acceleration from mechanism units to motor units (rotations/sec²)
+   *
+   * @param setpointAcceleration Acceleration in mechanism units
+   * @return Acceleration in motor rotations/sec²
+   */
+  protected abstract double convertSetpointAccelerationToMotorUnits(double setpointAcceleration);
 
   /**
    * Check if mechanism is at target
@@ -298,4 +340,95 @@ public abstract class Mechanism<
   public int getMotorCount() {
     return motorIOs.size();
   }
+
+  // ========== Logging Methods ==========
+
+  /**
+   * Enable or disable logging
+   *
+   * @param enable true to enable logging, false to disable
+   */
+  public void setLogging(boolean enable) {
+    this.enableLogging = enable;
+  }
+
+  /**
+   * Log mechanism state to AdvantageKit Logger. This method is called periodically and can be
+   * overridden by subclasses.
+   */
+  protected void logMechanismState() {
+    String prefix = "Mechanism/" + getName() + "/";
+
+    // Log motor information
+    for (int i = 0; i < motorIOs.size(); i++) {
+      MotorInputs inputs = motorInputs.get(i);
+      MotorConfig config = motorConfigs.get(i);
+      String motorPrefix = prefix + "Motor" + i + "/";
+
+      Logger.recordOutput(motorPrefix + "Position", inputs.position);
+      Logger.recordOutput(motorPrefix + "Velocity", inputs.velocity);
+      Logger.recordOutput(motorPrefix + "Current", inputs.current);
+      Logger.recordOutput(motorPrefix + "Temperature", inputs.temperature);
+      Logger.recordOutput(motorPrefix + "Connected", inputs.connected);
+      Logger.recordOutput(motorPrefix + "Latency", inputs.latency);
+    }
+
+    // Log setpoint information
+    if (currentSetpoint != null) {
+      Logger.recordOutput(prefix + "Setpoint/Position", currentSetpoint.position);
+      Logger.recordOutput(prefix + "Setpoint/Velocity", currentSetpoint.velocity);
+      Logger.recordOutput(prefix + "Setpoint/Acceleration", currentSetpoint.acceleration);
+      Logger.recordOutput(prefix + "Setpoint/Feedforward", currentSetpoint.feedforward);
+    }
+
+    // Log mechanism-specific state
+    logSubclassState(prefix);
+  }
+
+  /**
+   * Log subclass-specific state information. Override this method in subclasses to add
+   * mechanism-specific logging.
+   *
+   * @param prefix The logging prefix to use
+   */
+  protected void logSubclassState(String prefix) {
+    // Default implementation - override in subclasses
+  }
+
+  // ========== Abstract Methods for Subclasses ==========
+
+  /**
+   * Get the current position of the mechanism. This should be implemented by subclasses to return
+   * the mechanism's current position in the appropriate units (meters for linear mechanisms,
+   * radians for rotating mechanisms).
+   *
+   * @return Current position
+   */
+  public abstract double getCurrentPosition();
+
+  /**
+   * Get the current velocity of the mechanism. This should be implemented by subclasses to return
+   * the mechanism's current velocity in the appropriate units (m/s for linear mechanisms, rad/s for
+   * rotating mechanisms).
+   *
+   * @return Current velocity
+   */
+  public abstract double getCurrentVelocity();
+
+  /**
+   * Get the current acceleration of the mechanism. This should be implemented by subclasses to
+   * return the mechanism's current acceleration in the appropriate units (m/s² for linear
+   * mechanisms, rad/s² for rotating mechanisms).
+   *
+   * @return Current acceleration
+   */
+  public abstract double getCurrentAcceleration();
+
+  /**
+   * Get the units string for this mechanism. This should be implemented by subclasses to return the
+   * appropriate units string (e.g., "m", "rad", "m/s", "rad/s", etc.).
+   *
+   * @return Units string
+   */
+  public abstract String getUnits();
 }

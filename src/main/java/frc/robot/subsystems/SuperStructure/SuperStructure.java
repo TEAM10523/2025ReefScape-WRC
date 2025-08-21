@@ -1,5 +1,6 @@
 package frc.robot.subsystems.SuperStructure;
 
+import edu.wpi.first.wpilibj.Filesystem;
 import edu.wpi.first.wpilibj2.command.SubsystemBase;
 import frc.lib.structure.mechanisms.LinearMechanism;
 import frc.lib.structure.mechanisms.MechanismSystem;
@@ -24,11 +25,10 @@ import frc.robot.subsystems.SuperStructure.intake.IntakeConstants;
 import frc.robot.subsystems.SuperStructure.wrist.Wrist;
 import frc.robot.util.BlackholePlanner.Setpoint2d;
 import frc.robot.util.BlackholePlanner.Trajectory2d;
-import org.ejml.simple.SimpleMatrix;
-import org.littletonrobotics.junction.AutoLogOutput;
-import edu.wpi.first.wpilibj.Filesystem;
 import java.io.File;
 import java.io.IOException;
+import org.ejml.simple.SimpleMatrix;
+import org.littletonrobotics.junction.AutoLogOutput;
 
 public class SuperStructure extends SubsystemBase {
   private final Arm arm;
@@ -102,6 +102,8 @@ public class SuperStructure extends SubsystemBase {
     SimpleMatrix elevStart = new SimpleMatrix(3, 1);
     elevStart.zero();
     mechElevator = new LinearMechanism<>("Elevator", elevPhys, elevAxis, elevStart);
+    // Set sprocket radius for elevator (from ElevatorConstants)
+    mechElevator.setSprocketRadius(ElevatorConstants.sprocketRadius);
 
     // Arm physical properties
     SimpleMatrix armCG = new SimpleMatrix(3, 1, true, ArmConstants.armLength / 2.0, 0, 0);
@@ -128,6 +130,7 @@ public class SuperStructure extends SubsystemBase {
           new KrakenIO(ElevatorConstants.getElevatorMotorConfig()),
           ElevatorConstants.getElevatorMotorConfig());
     }
+    mechArm.resetPosition(Math.PI / 2.);
     mechSystem.addMechanism(mechElevator);
     mechSystem.addMechanism(mechArm);
     mechSystem.setParentChildRelation("Elevator", "Arm");
@@ -221,7 +224,7 @@ public class SuperStructure extends SubsystemBase {
 
   /**
    * Follow a trajectory from a SetpointGroup.
-   * 
+   *
    * @param trajectory The SetpointGroup to follow
    * @param wristAngle The wrist angle to set during trajectory following
    */
@@ -230,16 +233,16 @@ public class SuperStructure extends SubsystemBase {
     currentTrajectory = trajectory;
     trajectoryStartTime = edu.wpi.first.wpilibj.Timer.getFPGATimestamp();
     isFollowingTrajectory = true;
-    
+
     // Set wrist position immediately (wrist doesn't use trajectory)
     wrist.runMotionMagicPosition(wristAngle);
-    
+
     System.out.println("Started following trajectory with " + trajectory.size() + " setpoints");
   }
 
   /**
    * Follow a trajectory from a SetpointGroup with default wrist angle (0.0).
-   * 
+   *
    * @param trajectory The SetpointGroup to follow
    */
   public void followTraj(SetpointGroup trajectory) {
@@ -247,9 +250,9 @@ public class SuperStructure extends SubsystemBase {
   }
 
   /**
-   * Follow a trajectory from a JSON file in the deploy directory.
-   * The JSON file should be compatible with SetpointGroupJsonLoader format.
-   * 
+   * Follow a trajectory from a JSON file in the deploy directory. The JSON file should be
+   * compatible with SetpointGroupJsonLoader format.
+   *
    * @param jsonFileName The name of the JSON file (without .json extension) in deploy directory
    * @param wristAngle The wrist angle to set during trajectory following
    * @return true if trajectory was successfully loaded and started, false otherwise
@@ -258,24 +261,28 @@ public class SuperStructure extends SubsystemBase {
     try {
       // Get the path to the deploy directory
       File deployDirectory = Filesystem.getDeployDirectory();
-      
+
       // Construct the full path to the JSON file
       File jsonFile = new File(deployDirectory, jsonFileName + ".json");
-      
+
       // Check if file exists
       if (!jsonFile.exists()) {
         System.err.println("Trajectory file not found: " + jsonFile.getAbsolutePath());
         return false;
       }
-      
-      // Load the trajectory using SetpointGroupJsonLoader
-      SetpointGroupJsonLoader loader = new SetpointGroupJsonLoader();
+
+      // Load the trajectory using SetpointGroupJsonLoader with proper unit conversion
+      SetpointGroupJsonLoader loader =
+          new SetpointGroupJsonLoader(
+              ElevatorConstants.sprocketRadius,
+              ElevatorConstants.elevatorGearRatio,
+              ArmConstants.armGearRatio);
       SetpointGroup trajectory = loader.load(jsonFile);
-      
+
       // Follow the loaded trajectory
       followTraj(trajectory, wristAngle);
       return true;
-      
+
     } catch (IOException e) {
       System.err.println("Error loading trajectory file: " + e.getMessage());
       return false;
@@ -287,7 +294,7 @@ public class SuperStructure extends SubsystemBase {
 
   /**
    * Follow a trajectory from a JSON file with default wrist angle (0.0).
-   * 
+   *
    * @param jsonFileName The name of the JSON file (without .json extension) in deploy directory
    * @return true if trajectory was successfully loaded and started, false otherwise
    */
@@ -296,15 +303,19 @@ public class SuperStructure extends SubsystemBase {
   }
 
   /**
-   * Load a trajectory from a JSON file using SetpointGroupJsonLoader.
-   * This is a static utility method for easy trajectory loading.
-   * 
+   * Load a trajectory from a JSON file using SetpointGroupJsonLoader. This is a static utility
+   * method for easy trajectory loading.
+   *
    * @param pathOrFilename The file path or filename
    * @return SetpointGroup loaded from the file, or null if loading failed
    */
   public static SetpointGroup loadTrajectory(String pathOrFilename) {
     try {
-      SetpointGroupJsonLoader loader = new SetpointGroupJsonLoader();
+      SetpointGroupJsonLoader loader =
+          new SetpointGroupJsonLoader(
+              ElevatorConstants.sprocketRadius,
+              ElevatorConstants.elevatorGearRatio,
+              ArmConstants.armGearRatio);
       return loader.load(pathOrFilename);
     } catch (IOException e) {
       System.err.println("Error loading trajectory: " + e.getMessage());
@@ -316,9 +327,9 @@ public class SuperStructure extends SubsystemBase {
   }
 
   /**
-   * Load a trajectory from a JSON file in the deploy directory.
-   * This is a static utility method for easy trajectory loading.
-   * 
+   * Load a trajectory from a JSON file in the deploy directory. This is a static utility method for
+   * easy trajectory loading.
+   *
    * @param filename The filename (without .json extension) in deploy directory
    * @return SetpointGroup loaded from the file, or null if loading failed
    */
@@ -326,19 +337,23 @@ public class SuperStructure extends SubsystemBase {
     try {
       // Get the path to the deploy directory
       File deployDirectory = Filesystem.getDeployDirectory();
-      
+
       // Construct the full path to the JSON file
       File jsonFile = new File(deployDirectory, filename + ".json");
-      
+
       // Check if file exists
       if (!jsonFile.exists()) {
         System.err.println("Trajectory file not found: " + jsonFile.getAbsolutePath());
         return null;
       }
-      
-      SetpointGroupJsonLoader loader = new SetpointGroupJsonLoader();
+
+      SetpointGroupJsonLoader loader =
+          new SetpointGroupJsonLoader(
+              ElevatorConstants.sprocketRadius,
+              ElevatorConstants.elevatorGearRatio,
+              ArmConstants.armGearRatio);
       return loader.load(jsonFile);
-      
+
     } catch (IOException e) {
       System.err.println("Error loading trajectory file: " + e.getMessage());
       return null;
